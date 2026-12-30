@@ -142,7 +142,18 @@ jobs:
       - name: Configure & Build Linux Vulkan
         run: |
           set -euo pipefail
-          cmake -S . -B build-linux -G Ninja \
+          echo "=== Struktur root & prdnxbe ==="
+          ls -la
+          [ -d prdnxbe ] && find prdnxbe -maxdepth 3 -not -path '*/.git/*' | sort || true
+          CMAKE_DIR="$(find . -maxdepth 4 -name "CMakeLists.txt" \
+            -not -path "./_work/*" -not -path "./sdk/*" -not -path "./.git/*" \
+            | head -n 1 | xargs -r dirname || true)"
+          if [ -z "${CMAKE_DIR}" ]; then
+            echo "ERROR: CMakeLists.txt tidak ditemukan di repo maupun prdnxbe/." >&2
+            exit 1
+          fi
+          echo "-> Menggunakan CMakeLists.txt di: ${CMAKE_DIR}"
+          cmake -S "${CMAKE_DIR}" -B build-linux -G Ninja \
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_BUILD_TYPE=Release
@@ -285,10 +296,22 @@ jobs:
           BLACK_KEY_PASSWORD: ${{ secrets.BLACK_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          chmod +x gradlew
+          echo "=== Struktur root & prdnxbe ==="
+          ls -la
+          [ -d prdnxbe ] && find prdnxbe -maxdepth 3 -not -path '*/.git/*' | sort || true
+          GRADLE_DIR="$(find . -maxdepth 4 -name "gradlew" \
+            -not -path "./_work/*" -not -path "./sdk/*" -not -path "./.git/*" \
+            | head -n 1 | xargs -r dirname || true)"
+          if [ -z "${GRADLE_DIR}" ]; then
+            echo "ERROR: gradlew tidak ditemukan di repo maupun prdnxbe/." >&2
+            exit 1
+          fi
+          echo "-> Menggunakan gradlew di: ${GRADLE_DIR}"
+          chmod +x "${GRADLE_DIR}/gradlew"
+          cd "${GRADLE_DIR}"
           if [ -n "${KEYSTORE64}" ]; then
-            printf '%s' "${KEYSTORE64}" | base64 -d > _work/release.jks
-            export BLACK_KEYSTORE="$PWD/_work/release.jks"
+            printf '%s' "${KEYSTORE64}" | base64 -d > "${GITHUB_WORKSPACE}/_work/release.jks"
+            export BLACK_KEYSTORE="${GITHUB_WORKSPACE}/_work/release.jks"
             ./gradlew assembleRelease -PversionCode="${{ github.run_number }}" --no-daemon
           else
             echo "INFO: KEYSTORE64 belum diset, menjalankan assembleDebug untuk uji build."
@@ -299,7 +322,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: farcry-instincts-apk
-          path: app/build/outputs/apk/**/*.apk
+          path: "**/build/outputs/apk/**/*.apk"
           if-no-files-found: error
 
       - name: Cleanup file sensitif & sementara
