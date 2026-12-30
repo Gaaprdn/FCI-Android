@@ -59,8 +59,8 @@ if [ ! -f "sdk/cmake/XbeRecomp.cmake" ]; then
   fi
 fi
 
-# Deteksi otomatis skeleton proyek (CMakeLists.txt, app/, Gradle)
-# Sengaja TIDAK menyalin config/game.toml & tools/ milik Spider-Man 2
+# Deteksi otomatis skeleton proyek (CMakeLists.txt, app/, gradle/, tools/)
+# Sengaja TIDAK menyalin config/game.toml milik Spider-Man 2
 if [ ! -f "CMakeLists.txt" ]; then
   FOUND_PROJ_CMAKE="$(find "$DEST" -maxdepth 6 -type f -name "CMakeLists.txt" \
     -not -path "*/sdk/*" -not -path "*/cmake/*" | head -n 1 || true)"
@@ -73,12 +73,17 @@ if [ ! -f "CMakeLists.txt" ]; then
         echo "   copy $item -> ./$item"
       fi
     done
-    for dir in app gradle; do
+    for dir in app gradle tools; do
       if [ -d "$PROJ_SRC/$dir" ] && [ ! -d "./$dir" ]; then
         cp -a "$PROJ_SRC/$dir" "./$dir"
         echo "   copy $dir/ -> ./$dir/"
       fi
     done
+    # Kosongkan OVERRIDES Spider-Man 2 agar tidak masuk ke FarCry Instincts
+    if [ -f "./tools/ensure_symbols.py" ]; then
+      python3 -c 'import re; p="tools/ensure_symbols.py"; s=open(p).read(); s=re.sub(r"OVERRIDES\s*=\s*\{[^}]*\}", "OVERRIDES = {}", s); open(p,"w").write(s)'
+      rm -f "./tools/game_hooks.toml"
+    fi
     [ -f "./gradlew" ] && chmod +x "./gradlew"
   fi
 fi
