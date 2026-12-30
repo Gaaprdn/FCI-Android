@@ -132,7 +132,7 @@ jobs:
           cmake --build _work/tools --target xbe_symbols xbe_recomp -j"$(nproc)"
           if [ ! -f "config/game.toml" ]; then
             _work/tools/xbe_symbols assets/default.xbe sdk/xdk \
-              --library FarCryInstincts.dll --out config/game.toml
+              --out config/game.toml
           fi
           if [ -f "tools/ensure_symbols.py" ] && [ -f "tools/host_symbols.txt" ]; then
             python3 tools/ensure_symbols.py config/game.toml tools/host_symbols.txt
@@ -270,7 +270,7 @@ jobs:
           cmake --build _work/tools --target xbe_symbols xbe_recomp -j"$(nproc)"
           if [ ! -f "config/game.toml" ]; then
             _work/tools/xbe_symbols assets/default.xbe sdk/xdk \
-              --library FarCryInstincts.dll --out config/game.toml
+              --out config/game.toml
           fi
           if [ -f "tools/ensure_symbols.py" ] && [ -f "tools/host_symbols.txt" ]; then
             python3 tools/ensure_symbols.py config/game.toml tools/host_symbols.txt
