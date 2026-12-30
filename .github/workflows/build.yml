@@ -142,9 +142,6 @@ jobs:
       - name: Configure & Build Linux Vulkan
         run: |
           set -euo pipefail
-          echo "=== Struktur root & prdnxbe ==="
-          ls -la
-          [ -d prdnxbe ] && find prdnxbe -maxdepth 3 -not -path '*/.git/*' | sort || true
           CMAKE_DIR="$(find . -maxdepth 4 -name "CMakeLists.txt" \
             -not -path "./_work/*" -not -path "./sdk/*" -not -path "./.git/*" \
             | head -n 1 | xargs -r dirname || true)"
@@ -156,7 +153,8 @@ jobs:
           cmake -S "${CMAKE_DIR}" -B build-linux -G Ninja \
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_BUILD_TYPE=Release
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_X11_XSCRNSAVER=OFF
           cmake --build build-linux -j"$(nproc)"
 
       - name: Cleanup file sensitif & sementara
@@ -296,9 +294,6 @@ jobs:
           BLACK_KEY_PASSWORD: ${{ secrets.BLACK_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          echo "=== Struktur root & prdnxbe ==="
-          ls -la
-          [ -d prdnxbe ] && find prdnxbe -maxdepth 3 -not -path '*/.git/*' | sort || true
           GRADLE_DIR="$(find . -maxdepth 4 -name "gradlew" \
             -not -path "./_work/*" -not -path "./sdk/*" -not -path "./.git/*" \
             | head -n 1 | xargs -r dirname || true)"
