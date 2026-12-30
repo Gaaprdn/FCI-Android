@@ -83,6 +83,7 @@ jobs:
           else
             echo "INFO: prdnxbe.enc atau buka.sh tidak ditemukan, melewati dekripsi."
           fi
+          rm -f patchprdn_spiderman2/save_log.cpp patchprdn_spiderman2/movie_pace.cpp patchprdn_spiderman2/camera_widen.cpp
 
       - name: Siapkan XboxXBE-Recomp SDK (jika belum ada dari ekstrak)
         run: |
@@ -154,7 +155,8 @@ jobs:
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_BUILD_TYPE=Release \
-            -DSDL_X11_XSCRNSAVER=OFF
+            -DSDL_X11_XSCRNSAVER=OFF \
+            -DSDL_X11_XTEST=OFF
           cmake --build build-linux -j"$(nproc)"
 
       - name: Cleanup file sensitif & sementara
@@ -229,6 +231,7 @@ jobs:
           else
             echo "INFO: prdnxbe.enc atau buka.sh tidak ditemukan, melewati dekripsi."
           fi
+          rm -f patchprdn_spiderman2/save_log.cpp patchprdn_spiderman2/movie_pace.cpp patchprdn_spiderman2/camera_widen.cpp
 
       - name: Siapkan XboxXBE-Recomp SDK (jika belum ada dari ekstrak)
         run: |
