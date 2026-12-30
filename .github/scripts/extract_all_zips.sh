@@ -59,8 +59,32 @@ if [ ! -f "sdk/cmake/XbeRecomp.cmake" ]; then
   fi
 fi
 
+# Deteksi otomatis skeleton proyek (CMakeLists.txt, app/, Gradle)
+# Sengaja TIDAK menyalin config/game.toml & tools/ milik Spider-Man 2
+if [ ! -f "CMakeLists.txt" ]; then
+  FOUND_PROJ_CMAKE="$(find "$DEST" -maxdepth 6 -type f -name "CMakeLists.txt" \
+    -not -path "*/sdk/*" -not -path "*/cmake/*" | head -n 1 || true)"
+  if [ -n "$FOUND_PROJ_CMAKE" ]; then
+    PROJ_SRC="$(dirname "$FOUND_PROJ_CMAKE")"
+    echo "-> Terdeteksi proyek inti di: $PROJ_SRC"
+    for item in CMakeLists.txt build.gradle settings.gradle gradle.properties gradlew gradlew.bat; do
+      if [ -f "$PROJ_SRC/$item" ] && [ ! -f "./$item" ]; then
+        cp "$PROJ_SRC/$item" "./$item"
+        echo "   copy $item -> ./$item"
+      fi
+    done
+    for dir in app gradle; do
+      if [ -d "$PROJ_SRC/$dir" ] && [ ! -d "./$dir" ]; then
+        cp -a "$PROJ_SRC/$dir" "./$dir"
+        echo "   copy $dir/ -> ./$dir/"
+      fi
+    done
+    [ -f "./gradlew" ] && chmod +x "./gradlew"
+  fi
+fi
+
 # Deteksi otomatis file terenkripsi PrdnXBE / patch & helper dekripsi
-for f in $(find "$DEST" -maxdepth 5 -type f \( \
+for f in $(find "$DEST" -maxdepth 6 -type f \( \
     -name "prdnxbe.enc" -o \
     -name "patchprdn_*.enc" -o \
     -name "kunci_password.enc" -o \
