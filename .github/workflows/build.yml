@@ -105,9 +105,29 @@ jobs:
             echo "ERROR: assets/default.xbe tidak ditemukan setelah ekstrak .zip." >&2
             exit 1
           fi
-          mkdir -p config generated/game
-          # Build tool xbe_symbols dan xbe_recomp dari SDK
-          cmake -S sdk -B _work/tools -G Ninja \
+          mkdir -p config generated/game _work/tools_src
+          cat > _work/tools_src/CMakeLists.txt << 'EOF'
+          cmake_minimum_required(VERSION 3.22)
+          project(xbe_tools LANGUAGES C CXX)
+          set(CMAKE_CXX_STANDARD 20)
+          set(CMAKE_CXX_STANDARD_REQUIRED ON)
+          include(FetchContent)
+          set(ZYDIS_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+          set(ZYDIS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+          set(ZYDIS_BUILD_DOXYGEN OFF CACHE BOOL "" FORCE)
+          FetchContent_Declare(zydis GIT_REPOSITORY https://github.com/zyantific/zydis.git GIT_TAG v4.1.1 GIT_SHALLOW TRUE)
+          FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git GIT_TAG v3.4.0 GIT_SHALLOW TRUE)
+          FetchContent_MakeAvailable(zydis tomlplusplus)
+          file(GLOB XBE_RECOMP_SOURCES CONFIGURE_DEPENDS "${SDK_DIR}/tools/recomp/*.cpp")
+          add_executable(xbe_recomp ${XBE_RECOMP_SOURCES})
+          target_include_directories(xbe_recomp PRIVATE "${SDK_DIR}/runtime" "${SDK_DIR}/tools/recomp")
+          target_link_libraries(xbe_recomp PRIVATE Zydis tomlplusplus::tomlplusplus)
+          add_executable(xbe_symbols "${SDK_DIR}/tools/symbols/main.cpp")
+          target_include_directories(xbe_symbols PRIVATE "${SDK_DIR}/runtime")
+          target_link_libraries(xbe_symbols PRIVATE Zydis tomlplusplus::tomlplusplus)
+          EOF
+          cmake -S _work/tools_src -B _work/tools -G Ninja \
+            -DSDK_DIR="$PWD/sdk" \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
           cmake --build _work/tools --target xbe_symbols xbe_recomp -j"$(nproc)"
           if [ ! -f "config/game.toml" ]; then
@@ -223,8 +243,29 @@ jobs:
             echo "ERROR: assets/default.xbe tidak ditemukan setelah ekstrak .zip." >&2
             exit 1
           fi
-          mkdir -p config generated/game
-          cmake -S sdk -B _work/tools -G Ninja \
+          mkdir -p config generated/game _work/tools_src
+          cat > _work/tools_src/CMakeLists.txt << 'EOF'
+          cmake_minimum_required(VERSION 3.22)
+          project(xbe_tools LANGUAGES C CXX)
+          set(CMAKE_CXX_STANDARD 20)
+          set(CMAKE_CXX_STANDARD_REQUIRED ON)
+          include(FetchContent)
+          set(ZYDIS_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+          set(ZYDIS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+          set(ZYDIS_BUILD_DOXYGEN OFF CACHE BOOL "" FORCE)
+          FetchContent_Declare(zydis GIT_REPOSITORY https://github.com/zyantific/zydis.git GIT_TAG v4.1.1 GIT_SHALLOW TRUE)
+          FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git GIT_TAG v3.4.0 GIT_SHALLOW TRUE)
+          FetchContent_MakeAvailable(zydis tomlplusplus)
+          file(GLOB XBE_RECOMP_SOURCES CONFIGURE_DEPENDS "${SDK_DIR}/tools/recomp/*.cpp")
+          add_executable(xbe_recomp ${XBE_RECOMP_SOURCES})
+          target_include_directories(xbe_recomp PRIVATE "${SDK_DIR}/runtime" "${SDK_DIR}/tools/recomp")
+          target_link_libraries(xbe_recomp PRIVATE Zydis tomlplusplus::tomlplusplus)
+          add_executable(xbe_symbols "${SDK_DIR}/tools/symbols/main.cpp")
+          target_include_directories(xbe_symbols PRIVATE "${SDK_DIR}/runtime")
+          target_link_libraries(xbe_symbols PRIVATE Zydis tomlplusplus::tomlplusplus)
+          EOF
+          cmake -S _work/tools_src -B _work/tools -G Ninja \
+            -DSDK_DIR="$PWD/sdk" \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
           cmake --build _work/tools --target xbe_symbols xbe_recomp -j"$(nproc)"
           if [ ! -f "config/game.toml" ]; then
