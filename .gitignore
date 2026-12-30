@@ -1,0 +1,31 @@
+# Aset game & binary Xbox (JANGAN pernah commit ke repo publik)
+assets/
+*.xbe
+*.iso
+*.fat
+*.dat
+*.bik
+SOUNDS_DVD/
+
+# Hasil rekompilasi & build
+generated/
+build-linux/
+build/
+_work/
+sdk/
+third_party/
+.gradle/
+app/build/
+local.properties
+
+# Engine & patch dalam bentuk terbuka (wajib tetap terenkripsi *.enc)
+prdnxbe/
+patchprdn_*/
+
+# Kunci, password, dan keystore
+*.key
+*.jks
+*.keystore
+*SECRETS*.txt
+*KEYSTORE64*.txt
+*PRDNXBE_KEY*.txt

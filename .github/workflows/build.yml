@@ -1,0 +1,271 @@
+name: Build FarCry Instincts (PrdnXBE)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      build_linux:
+        description: "Jalankan Build 1 (Linux Vulkan)"
+        type: boolean
+        default: true
+      build_android:
+        description: "Jalankan Build 2 (Android APK arm64-v8a)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PATCH_NAME: patchprdn_farcryinstincts
+  LINUX_TARGET: farcry_instincts
+  ANDROID_NDK_VERSION: "28.2.13676358"
+  ANDROID_CMAKE_VERSION: "3.31.6"
+
+jobs:
+  # ==========================================================================
+  # BUILD 1: Ekstrak semua .zip + Recompile + Build Linux (Vulkan)
+  # ==========================================================================
+  build-linux:
+    name: Build 1 - Linux (Extract + Recomp + Vulkan)
+    runs-on: ubuntu-24.04
+    if: github.event_name != 'workflow_dispatch' || inputs.build_linux
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld cmake ninja-build pkg-config unzip curl openssl python3 \
+            libvulkan-dev libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
+            libxi-dev libxcursor-dev libxkbcommon-dev libwayland-dev libasound2-dev \
+            libpulse-dev zlib1g-dev
+
+      - name: Unduh arsip zip dari secret (opsional, tanpa nama khusus)
+        env:
+          ENGINE_ZIP_URL: ${{ secrets.ENGINE_ZIP_URL }}
+          GAME_ZIP_URL: ${{ secrets.GAME_ZIP_URL }}
+        run: |
+          mkdir -p _work/downloads
+          if [ -n "${ENGINE_ZIP_URL}" ]; then
+            curl -fsSL -L -o "_work/downloads/archive_1.zip" "${ENGINE_ZIP_URL}"
+          fi
+          if [ -n "${GAME_ZIP_URL}" ]; then
+            curl -fsSL -L -o "_work/downloads/archive_2.zip" "${GAME_ZIP_URL}"
+          fi
+
+      - name: Ekstrak semua file .zip (tanpa nama khusus)
+        env:
+          PRDNXBE_PASSWORD: ${{ secrets.PRDNXBE_PASSWORD }}
+        run: |
+          chmod +x .github/scripts/extract_all_zips.sh
+          bash .github/scripts/extract_all_zips.sh _work/extracted
+
+      - name: Dekripsi engine dan patch (PrdnXBE)
+        env:
+          PRDNXBE_KEY_B64: ${{ secrets.PRDNXBE_KEY_B64 }}
+          PRDNXBE_PASSWORD: ${{ secrets.PRDNXBE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -f "prdnxbe.enc" ] && [ -f "buka.sh" ]; then
+            if [ -n "${PRDNXBE_KEY_B64}" ]; then
+              printf '%s' "${PRDNXBE_KEY_B64}" | base64 -d > _work/prdnxbe.key
+              sh buka.sh _work/prdnxbe.key
+            elif [ -n "${PRDNXBE_PASSWORD}" ]; then
+              printf '%s\n' "${PRDNXBE_PASSWORD}" | sh buka.sh
+            else
+              echo "ERROR: Set secret PRDNXBE_KEY_B64 atau PRDNXBE_PASSWORD." >&2
+              exit 1
+            fi
+          else
+            echo "INFO: prdnxbe.enc atau buka.sh tidak ditemukan, melewati dekripsi."
+          fi
+
+      - name: Siapkan XboxXBE-Recomp SDK (jika belum ada dari ekstrak)
+        run: |
+          if [ ! -f "sdk/cmake/XbeRecomp.cmake" ]; then
+            git clone --depth 1 https://github.com/TGP482/XboxXBE-Recomp.git sdk
+          fi
+
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            build-linux/_deps
+            third_party/SDL
+          key: linux-deps-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Generate simbol & recompile default.xbe
+        run: |
+          set -euo pipefail
+          if [ ! -f "assets/default.xbe" ]; then
+            echo "ERROR: assets/default.xbe tidak ditemukan setelah ekstrak .zip." >&2
+            exit 1
+          fi
+          mkdir -p config generated/game
+          # Build tool xbe_symbols dan xbe_recomp dari SDK
+          cmake -S sdk -B _work/tools -G Ninja \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+          cmake --build _work/tools --target xbe_symbols xbe_recomp -j"$(nproc)"
+          if [ ! -f "config/game.toml" ]; then
+            _work/tools/xbe_symbols assets/default.xbe sdk/xdk \
+              --library FarCryInstincts.dll --out config/game.toml
+          fi
+          if [ -f "tools/ensure_symbols.py" ] && [ -f "tools/host_symbols.txt" ]; then
+            python3 tools/ensure_symbols.py config/game.toml tools/host_symbols.txt
+          fi
+          _work/tools/xbe_recomp config/game.toml --xdk sdk/xdk
+
+      - name: Configure & Build Linux Vulkan
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-linux -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-linux -j"$(nproc)"
+
+      - name: Cleanup file sensitif & sementara
+        if: always()
+        run: |
+          rm -rf _work prdnxbe patchprdn_* assets/default.xbe generated
+
+  # ==========================================================================
+  # BUILD 2: Ekstrak semua .zip + Recompile + Build Android APK (arm64-v8a)
+  # ==========================================================================
+  build-android:
+    name: Build 2 - Android APK (Extract + Recomp + arm64-v8a)
+    runs-on: ubuntu-24.04
+    if: github.event_name != 'workflow_dispatch' || inputs.build_android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld cmake ninja-build unzip curl openssl python3
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK, NDK & CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-34
+            build-tools;34.0.0
+            ndk;28.2.13676358
+            cmake;3.31.6
+
+      - name: Unduh arsip zip dari secret (opsional, tanpa nama khusus)
+        env:
+          ENGINE_ZIP_URL: ${{ secrets.ENGINE_ZIP_URL }}
+          GAME_ZIP_URL: ${{ secrets.GAME_ZIP_URL }}
+        run: |
+          mkdir -p _work/downloads
+          if [ -n "${ENGINE_ZIP_URL}" ]; then
+            curl -fsSL -L -o "_work/downloads/archive_1.zip" "${ENGINE_ZIP_URL}"
+          fi
+          if [ -n "${GAME_ZIP_URL}" ]; then
+            curl -fsSL -L -o "_work/downloads/archive_2.zip" "${GAME_ZIP_URL}"
+          fi
+
+      - name: Ekstrak semua file .zip (tanpa nama khusus)
+        env:
+          PRDNXBE_PASSWORD: ${{ secrets.PRDNXBE_PASSWORD }}
+        run: |
+          chmod +x .github/scripts/extract_all_zips.sh
+          bash .github/scripts/extract_all_zips.sh _work/extracted
+
+      - name: Dekripsi engine dan patch (PrdnXBE)
+        env:
+          PRDNXBE_KEY_B64: ${{ secrets.PRDNXBE_KEY_B64 }}
+          PRDNXBE_PASSWORD: ${{ secrets.PRDNXBE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -f "prdnxbe.enc" ] && [ -f "buka.sh" ]; then
+            if [ -n "${PRDNXBE_KEY_B64}" ]; then
+              printf '%s' "${PRDNXBE_KEY_B64}" | base64 -d > _work/prdnxbe.key
+              sh buka.sh _work/prdnxbe.key
+            elif [ -n "${PRDNXBE_PASSWORD}" ]; then
+              printf '%s\n' "${PRDNXBE_PASSWORD}" | sh buka.sh
+            else
+              echo "ERROR: Set secret PRDNXBE_KEY_B64 atau PRDNXBE_PASSWORD." >&2
+              exit 1
+            fi
+          else
+            echo "INFO: prdnxbe.enc atau buka.sh tidak ditemukan, melewati dekripsi."
+          fi
+
+      - name: Siapkan XboxXBE-Recomp SDK (jika belum ada dari ekstrak)
+        run: |
+          if [ ! -f "sdk/cmake/XbeRecomp.cmake" ]; then
+            git clone --depth 1 https://github.com/TGP482/XboxXBE-Recomp.git sdk
+          fi
+
+      - name: Cache Gradle & SDL3
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            third_party/SDL
+          key: android-deps-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Generate simbol & recompile default.xbe
+        run: |
+          set -euo pipefail
+          if [ ! -f "assets/default.xbe" ]; then
+            echo "ERROR: assets/default.xbe tidak ditemukan setelah ekstrak .zip." >&2
+            exit 1
+          fi
+          mkdir -p config generated/game
+          cmake -S sdk -B _work/tools -G Ninja \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+          cmake --build _work/tools --target xbe_symbols xbe_recomp -j"$(nproc)"
+          if [ ! -f "config/game.toml" ]; then
+            _work/tools/xbe_symbols assets/default.xbe sdk/xdk \
+              --library FarCryInstincts.dll --out config/game.toml
+          fi
+          if [ -f "tools/ensure_symbols.py" ] && [ -f "tools/host_symbols.txt" ]; then
+            python3 tools/ensure_symbols.py config/game.toml tools/host_symbols.txt
+          fi
+          _work/tools/xbe_recomp config/game.toml --xdk sdk/xdk
+
+      - name: Build Android APK
+        env:
+          KEYSTORE64: ${{ secrets.KEYSTORE64 }}
+          BLACK_KEYSTORE_PASSWORD: ${{ secrets.BLACK_KEYSTORE_PASSWORD }}
+          BLACK_KEY_ALIAS: ${{ secrets.BLACK_KEY_ALIAS }}
+          BLACK_KEY_PASSWORD: ${{ secrets.BLACK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          if [ -n "${KEYSTORE64}" ]; then
+            printf '%s' "${KEYSTORE64}" | base64 -d > _work/release.jks
+            export BLACK_KEYSTORE="$PWD/_work/release.jks"
+            ./gradlew assembleRelease -PversionCode="${{ github.run_number }}" --no-daemon
+          else
+            echo "INFO: KEYSTORE64 belum diset, menjalankan assembleDebug untuk uji build."
+            ./gradlew assembleDebug -PversionCode="${{ github.run_number }}" --no-daemon
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: farcry-instincts-apk
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+      - name: Cleanup file sensitif & sementara
+        if: always()
+        run: |
+          rm -rf _work prdnxbe patchprdn_* assets/default.xbe generated
