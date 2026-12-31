@@ -27,7 +27,13 @@ IDENTITY_DEFAULTS: dict[str, str] = {
     "PRDN_APP_ID": '"Recomp.PrdnID.FarCryInstincts"',
     "PRDN_CREDIT": '"FarCry Instincts Android Port (PrdnXBE)"',
     "PRDN_COMMUNITY_URL": '""',
-    "PRDN_MORE_GAMES": '""',
+    "PRDN_MORE_GAMES": "",
+    "PRDN_FULLSCREEN": "0",
+}
+
+ENGINE_OWNED_MACROS: set[str] = {
+    "PRDN_FULLSCREEN_CROP",
+    "PRDN_FULLSCREEN_WIDEN",
 }
 
 PRDN_JNI_DEF = (
@@ -69,8 +75,23 @@ def default_return_body(ret_type: str, func_name: str) -> str:
     return "return 0;"
 
 
+def collect_engine_defined_macros(engine_dir: Path) -> set[str]:
+    defined: set[str] = set(ENGINE_OWNED_MACROS)
+    for f in engine_dir.rglob("*"):
+        if not f.is_file() or f.suffix.lower() not in (HEADER_EXTS | {".c", ".cpp"}):
+            continue
+        try:
+            text = f.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for m in re.finditer(r"^\s*#\s*define\s+(PRDN_[A-Z0-9_]+)\b", text, re.MULTILINE):
+            defined.add(m.group(1))
+    return defined
+
+
 def collect_prdn_macros(engine_dir: Path, old_patch_dir: Path | None) -> list[str]:
     names: set[str] = set(IDENTITY_DEFAULTS.keys()) | {"PRDN_JNI"}
+    engine_defined = collect_engine_defined_macros(engine_dir)
     scan_roots = [engine_dir]
     if old_patch_dir and (old_patch_dir / "patch_identity.h").is_file():
         scan_roots.append(old_patch_dir / "patch_identity.h")
@@ -85,7 +106,9 @@ def collect_prdn_macros(engine_dir: Path, old_patch_dir: Path | None) -> list[st
             except OSError:
                 continue
             for m in re.finditer(r"\b(PRDN_[A-Z0-9_]+)\b", text):
-                names.add(m.group(1))
+                name = m.group(1)
+                if name not in engine_defined:
+                    names.add(name)
     return sorted(names)
 
 
@@ -101,7 +124,10 @@ def write_patch_identity_h(out_dir: Path, engine_dir: Path, old_patch_dir: Path 
         "",
     ]
     for macro, val in IDENTITY_DEFAULTS.items():
-        lines.append(f"#define {macro} {val}")
+        if val == "":
+            lines.append(f"#define {macro}")
+        else:
+            lines.append(f"#define {macro} {val}")
     lines.append(PRDN_JNI_DEF)
 
     if extra_macros:
