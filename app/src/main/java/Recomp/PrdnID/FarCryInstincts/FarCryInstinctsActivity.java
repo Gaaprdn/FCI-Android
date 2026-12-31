@@ -580,13 +580,24 @@ public class FarCryInstinctsActivity extends SDLActivity {
                         getString(ALL_FILES_ACCESS ? R.string.storage_all_files : R.string.storage_permission))
                 .links(false)
                 .primary(getString(R.string.allow_access), 0, this::openAccessSettings)
-                .secondary(getString(R.string.import_game), this::startImport)
                 .show();
     }
 
     // the disc image the player picks, copied where the game looks: the PrdnID/FarCryInstincts folder with all files access, else the
     // app's own assets folder, which needs none
     private void startImport() {
+        // izin dulu: tanpa izin, ISO akan tersalin ke Android/data padahal cukup ditaruh di PrdnID/FarCryInstincts
+        if (!hasStorageAccess()) {
+            openAccessSettings();
+            return;
+        }
+        // game sudah ada: tidak perlu menyalin apa pun
+        if (gameInPlace()) {
+            if (dialog != null) dialog.dismiss();
+            dialog = null;
+            showStart();
+            return;
+        }
         importing = importer.pick();
     }
 
@@ -766,9 +777,7 @@ public class FarCryInstinctsActivity extends SDLActivity {
             importing = false;  // the picker was closed: onResume asks again
             return;
         }
-        File dir = hasStorageAccess()
-                ? new File(Environment.getExternalStorageDirectory(), SHARED)
-                : new File(getExternalFilesDir(null), "assets");
+        File dir = new File(Environment.getExternalStorageDirectory(), SHARED);
         importer.copy(uri, dir, ok -> {
             importing = false;
             askForGame();  // 0.2.8: after a good import too: the start screen comes back with LANJUT

@@ -76,3 +76,33 @@ if n != 1:
     sys.exit('ensure_symbols: tabel [xbe] tidak ditemukan, trace tidak terpasang')
 open(toml, 'w', encoding='utf8').write(cur)
 print('ensure_symbols: %d fungsi dijejak' % len(TRACE))
+
+# Fungsi yang hanya dipanggil lewat vtable bisa terlewat recompiler ("indirect call to unknown code", mis. 0x89B70).
+# Sapu pointer di .rdata/.data yang menunjuk awal fungsi di .text (selaras 16 byte, didahului int3) lalu daftarkan semua.
+import struct
+xbe = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'default.xbe'), 'rb').read()
+u32 = lambda o: struct.unpack_from('<I', xbe, o)[0]
+base, secs = u32(0x104), {}
+for i in range(u32(0x11C)):
+    o = u32(0x120) - base + i * 56
+    va, ra, rs, nm = u32(o + 4), u32(o + 12), u32(o + 16), u32(o + 20) - base
+    secs[xbe[nm:xbe.index(b'\0', nm)].decode()] = (va, ra, rs)
+tva, tra, trs = secs['.text']
+found = set()
+for name in ('.rdata', '.data'):
+    va, ra, rs = secs[name]
+    for o in range(ra, ra + rs - 3, 4):
+        p = u32(o)
+        if tva < p < tva + trs and p % 16 == 0 and xbe[tra + p - tva - 1] == 0xCC:
+            found.add(p)
+cur = open(toml, encoding='utf8').read()
+table = re.search(r'(?ms)^\[functions\][ \t]*$(.*?)(?=^\[|\Z)', cur)
+old = {int(k, 0) for k in re.findall(r'(?m)^\s*"?(0x[0-9A-Fa-f]+|\d+)"?\s*=', table.group(1))} if table else set()
+add = ''.join('0x%X = ""\n' % p for p in sorted(found - old))
+if table:
+    at = table.start(1)
+    cur = cur[:at] + '\n' + add + cur[at:]
+else:
+    cur += '\n[functions]\n' + add
+open(toml, 'w', encoding='utf8').write(cur)
+print('ensure_symbols: %d fungsi vtable didaftarkan' % len(found - old))
