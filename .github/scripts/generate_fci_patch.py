@@ -205,6 +205,41 @@ def collect_defined_game_funcs(engine_dir: Path) -> set[str]:
     return defined
 
 
+def strip_nested_braces(text: str) -> str:
+    """Keep only brace-depth-0 text inside a namespace body, replacing `{ ... }` with `{}`."""
+    out: list[str] = []
+    depth = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch in ('"', "'") and depth == 0:
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                out.append(text[i])
+                if text[i] == "\\" and i + 1 < n:
+                    i += 1
+                    out.append(text[i])
+                elif text[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "{":
+            if depth == 0:
+                out.append(" {}\n")
+            depth += 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+        elif depth == 0:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def find_all_game_declarations(root: Path, engine_dir: Path) -> tuple[list[str], dict[str, tuple[str, str, str]]]:
     """Return (relative_header_includes, {func_name: (ret, name, params)}) for all undefined game:: funcs."""
     already_defined = collect_defined_game_funcs(engine_dir)
@@ -231,7 +266,8 @@ def find_all_game_declarations(root: Path, engine_dir: Path) -> tuple[list[str],
         text = strip_comments(raw)
         matched_this_header = False
         for body in extract_namespace_game_blocks(text):
-            for m in decl_re.finditer(body):
+            top_level = strip_nested_braces(body)
+            for m in decl_re.finditer(top_level):
                 ret = re.sub(r"\s+", " ", m.group(1)).strip()
                 name = m.group(2).strip()
                 params = re.sub(r"\s+", " ", m.group(3)).strip()
