@@ -88,13 +88,21 @@ if [ ! -f "CMakeLists.txt" ]; then
   fi
 fi
 
-# Deteksi otomatis rebrand_fci.py & folder branding/ dari .zip yang diunggah
+# Deteksi otomatis rebrand_fci.py, generate_fci_patch.py & folder branding/ dari .zip yang diunggah
 FOUND_REBRAND="$(find "$DEST" -maxdepth 6 -type f -name "rebrand_fci.py" | head -n 1 || true)"
 if [ -n "$FOUND_REBRAND" ]; then
   mkdir -p .github/scripts
   cp "$FOUND_REBRAND" .github/scripts/rebrand_fci.py
   chmod +x .github/scripts/rebrand_fci.py
   echo "-> Terdeteksi rebrand_fci.py -> .github/scripts/rebrand_fci.py"
+fi
+
+FOUND_PATCH_GEN="$(find "$DEST" -maxdepth 6 -type f -name "generate_fci_patch.py" | head -n 1 || true)"
+if [ -n "$FOUND_PATCH_GEN" ]; then
+  mkdir -p .github/scripts
+  cp "$FOUND_PATCH_GEN" .github/scripts/generate_fci_patch.py
+  chmod +x .github/scripts/generate_fci_patch.py
+  echo "-> Terdeteksi generate_fci_patch.py -> .github/scripts/generate_fci_patch.py"
 fi
 
 FOUND_BRANDING="$(find "$DEST" -maxdepth 6 -type d -name "branding" | head -n 1 || true)"
