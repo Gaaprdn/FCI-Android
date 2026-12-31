@@ -12,6 +12,17 @@
 - Alamat bloknya `0x87FF....`, di ujung memori fisik, bukan di area heap biasa.
 - `free` dipanggil dari perluasan tabel hash `sub_0029C700`.
 
+## Perbandingan dengan basis Spider-Man 2
+- Engine sama persis (selain satu dokumen SOP).
+- `sdk/`: hanya `MmQueryAddressProtect` di `xboxkrnl.cpp` yang berbeda. Kecil kemungkinan penyebab crash.
+- RAM 128 MB sudah ada di basis, bukan ubahan saat port.
+- Patch FCI berisi stub kosong; hook dan OVERRIDES alamat FarCry belum ada.
+
+## Hasil uji RAM 64 MB (crash_2026-12-31_11-26-51_27559.log)
+- [x] Crash heap tidak muncul lagi. Sempat keluar suara, 1 frame, jalan 6 detik.
+- Crash baru: `sub_00513060` (dipanggil `sub_00220200`), mengakses alamat guest `0x8704`.
+- Dugaan: pointer NULL + offset. Belum dibuktikan.
+
 ## Langkah berikutnya
-- [ ] Uji memori fisik 64 MB (`sdk/runtime/kernel/memory.h`). Ini hipotesis, belum terbukti.
-- [ ] Ambil fungsi tahap 2 (alokator tabel hash dan pool).
+- [ ] Ambil fungsi tahap 3 dan `recomp.log`.
+- [ ] Cari kenapa pointernya kosong, perbaiki, uji.

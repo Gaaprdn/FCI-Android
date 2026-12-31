@@ -4,10 +4,9 @@
 import bisect, glob, re, sys
 
 src, out, wanted = sys.argv[1], sys.argv[2], sys.argv[3:]
-# tahap 2: pembuat tabel hash, pool, pemanggilnya, dan semua fungsi yang memakai batas pool 0x6377D8
-wanted = ['0029BE20', '002BA6D0', '0029BD48', '002BA6BF', '0029C85C', '0029C8F3',
-          '0029C924', '00289D3C', '0028D1B1', '0028CFE0', '0029C7A6']
-refs = ['0x6377D8u', '0x6377DCu']
+# tahap 3: crash sub_00513060 (baca/tulis alamat 0x8704) dan pemanggilnya
+wanted = ['00513060', '00220441', '001FD825', '0021FA0B', '001FCA4B', '00012453']
+refs = []
 head = re.compile(r'^X86_FUNC\(__imp__sub_([0-9A-Fa-f]{8})\)')
 funcs = {}
 for path in glob.glob(src + '/x86_recomp.*.cpp'):
