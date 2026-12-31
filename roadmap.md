@@ -28,6 +28,11 @@
 - [x] Patch `overlay_video.cpp`: fungsi dilewati. Belum dibuild dan diuji di HP.
 - [ ] Tampilkan gambar video (saat ini hanya suara).
 
+## Sampai menu utama (crash_7e6629.log, screenshot)
+- [x] Boot, layar pembuka, dan menu "PRESS START" tampil.
+- Lalu macet (tidak ada frame 10 detik setelah 1320 frame). Thread utama berputar terus.
+- [ ] Video masih dilewati (layar hitam).
+
 ## Langkah berikutnya
-- [ ] Build, uji di HP, kirim log kalau masih FC.
-- [ ] Cari alamat fungsi D3D yang belum dikenali (lihat `recomp.log`), mis. Reset, BeginPush, SetPalette.
+- [ ] Ambil fungsi tahap 4, cari apa yang ditunggu loop itu.
+- [ ] Cari alamat fungsi D3D yang belum dikenali (lihat `recomp.log`).

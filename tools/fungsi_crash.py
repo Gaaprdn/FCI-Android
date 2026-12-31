@@ -4,8 +4,9 @@
 import bisect, glob, re, sys
 
 src, out, wanted = sys.argv[1], sys.argv[2], sys.argv[3:]
-# tahap 3: crash sub_00513060 (baca/tulis alamat 0x8704) dan pemanggilnya
-wanted = ['00513060', '00220441', '001FD825', '0021FA0B', '001FCA4B', '00012453']
+# tahap 4: game macet di menu (crash_7e6629.log), tumpukan thread utama
+wanted = ['00274395', '000D6BB2', '00049EFA', '0004D19D', '0004CFFC', '0004C973']
+loop = '00274395'  # alamat balik teratas: ikutkan fungsi yang dipanggilnya (yang diduga berputar)
 refs = []
 head = re.compile(r'^X86_FUNC\(__imp__sub_([0-9A-Fa-f]{8})\)')
 funcs = {}
@@ -41,4 +42,18 @@ with open(out, 'w', encoding='utf8') as o:
             o.write('// memakai batas pool: sub_%08X\n' % s)
             o.writelines(funcs[s])
             o.write('\n')
+    # fungsi yang dipanggil tepat sebelum alamat balik teratas, beserta anak-anaknya (dua tingkat)
+    call = re.compile(r'sub_([0-9A-F]{8})\(ctx, base\)')
+    mark = 'X86_PUSH32(0x%Xu); sub_' % int(loop, 16)
+    level = [int(call.search(l[l.index(mark):]).group(1), 16) for f in funcs.values() for l in f if mark in l]
+    for depth in range(3):
+        nxt = []
+        for s in level:
+            if s in funcs and s not in done and len(done) < 25:
+                done.add(s)
+                o.write('// dipanggil dari rantai %s: sub_%08X\n' % (loop, s))
+                o.writelines(funcs[s])
+                o.write('\n')
+                nxt += [int(x, 16) for l in funcs[s] for x in call.findall(l)]
+        level = nxt
 print('fungsi_crash: %d fungsi disalin' % len(done))
