@@ -9,7 +9,8 @@ loop = '00000000'
 refs = []
 # ditulis di sini juga, supaya build.yml lama di repo tidak perlu diganti
 wanted = ('001F9730 001FEBDD 001FDBC8 002BA06A 001BC935 001C1A2D 001C197A 001C191A 002BA7EA 001B6337 '
-          '001FC487 001FCAA6 002BA000 002BA090').split()
+          '001FC487 001FCAA6 002BA000 002BA090 002B9F90 00474DA0 001FC070 0030F090 002476B2 '
+          '00344AD0 0034F211').split()
 head = re.compile(r'^X86_FUNC\(__imp__sub_([0-9A-Fa-f]{8})\)')
 funcs = {}
 for path in glob.glob(src + '/x86_recomp.*.cpp'):
