@@ -19,6 +19,7 @@ namespace mem {
 
 static uint8_t* g_base = nullptr;
 WatchFn g_watch = nullptr;
+SizeFn g_contig_size = nullptr;
 static std::recursive_mutex g_lock;
 
 uint8_t* Base() { return g_base; }
@@ -358,6 +359,7 @@ uint32_t AllocContiguous(uint32_t size, uint32_t lowest, uint32_t highest, uint3
     EnsureRanges();
     size = (size + kPage - 1) & ~(kPage - 1);
     if (!size) size = kPage;
+    if (g_contig_size) size = g_contig_size(size);
     align = std::max<uint32_t>(align, kPage);
     uint32_t lo = kContiguousBase | (lowest & (kPhysicalSize - 1));
     uint32_t hi = highest >= kPhysicalSize - 1 ? kContiguousBase + kPhysicalSize - 1 : kContiguousBase | highest;

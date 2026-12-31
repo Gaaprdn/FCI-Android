@@ -39,6 +39,10 @@ void ReserveImage(uint32_t base, uint32_t size);
 using WatchFn = void (*)(char kind, uint32_t va, uint32_t size);
 extern WatchFn g_watch;
 
+// patch boleh membesarkan alokasi contiguous (ukuran sudah dibulatkan ke halaman). nullptr = mati.
+using SizeFn = uint32_t (*)(uint32_t size);
+extern SizeFn g_contig_size;
+
 uint32_t AllocContiguous(uint32_t size, uint32_t lowest, uint32_t highest, uint32_t align);
 void FreeContiguous(uint32_t va);
 uint32_t AllocationSize(uint32_t va);  // any allocator, 0 if unknown
