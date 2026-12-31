@@ -4,10 +4,12 @@
 import bisect, glob, re, sys
 
 src, out, wanted = sys.argv[1], sys.argv[2], sys.argv[3:]
-# tahap 5: siapa yang mengisi pengelola di [obj+0x3A0] (kosong saat START)
-wanted = []
+# tahap 6: fungsi di stack thread 0x14 saat macet (alamat dari argumen)
 loop = '00000000'
-refs = ['+0x3A0], e']
+refs = []
+# ditulis di sini juga, supaya build.yml lama di repo tidak perlu diganti
+wanted = ('001F9730 001FEBDD 001FDBC8 002BA06A 001BC935 001C1A2D 001C197A 001C191A 002BA7EA 001B6337 '
+          '001FC487 001FCAA6 002BA000 002BA090').split()
 head = re.compile(r'^X86_FUNC\(__imp__sub_([0-9A-Fa-f]{8})\)')
 funcs = {}
 for path in glob.glob(src + '/x86_recomp.*.cpp'):
