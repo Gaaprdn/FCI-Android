@@ -162,9 +162,11 @@ jobs:
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_SOURCE_DIR_XBE_SDK="$PWD/sdk" \
             -DSDL_X11_XSCRNSAVER=OFF \
             -DSDL_X11_XTEST=OFF
-          cmake --build build-linux -j"$(nproc)"
+          cmake --build build-linux --target "${LINUX_TARGET}" -j"$(nproc)" || \
+            cmake --build build-linux -j"$(nproc)"
 
       - name: Cleanup file sensitif & sementara
         if: always()
