@@ -309,6 +309,8 @@ def write_callbacks_cpp(root: Path, out_dir: Path, engine_dir: Path) -> None:
         "WidenAspect": ("float", ""),
         "MovieFlag": ("bool", ""),
         "MoviePlaying": ("bool", ""),
+        "FeProbeTick": ("void", ""),
+        "NotePadA": ("void", "bool"),
     }
     for name, (ret, params) in fallback_sigs.items():
         if name not in by_name:
