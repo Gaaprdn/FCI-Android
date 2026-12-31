@@ -5,7 +5,8 @@ Runs inside GitHub Actions right after `buka.sh` decrypts `prdnxbe.enc` when
 `patchprdn_farcryinstincts.enc` is not yet available.
 
 - Never copies Spider-Man 2 gameplay patches (unlock_all, text_patch, camera_widen, etc.).
-- Reads exact function signatures from `prdnxbe/` headers so generated neutral stubs compile cleanly.
+- Automatically stubs EVERY undefined `namespace game` function declared in `prdnxbe/` headers
+  by including the declaring headers directly so all custom types and signatures match 100%.
 - Points `CMakeLists.txt`'s `PATCH` variable to `patchprdn_farcryinstincts`.
 """
 from __future__ import annotations
@@ -42,6 +43,7 @@ PRDN_JNI_DEF = (
 )
 
 HEADER_EXTS = {".h", ".hpp", ".hh", ".hxx"}
+SOURCE_EXTS = {".c", ".cpp", ".cc", ".cxx"}
 
 CALLBACK_DEFAULTS: dict[str, str] = {
     "HudUsesDepthTest": "return true;",
@@ -56,6 +58,12 @@ CALLBACK_DEFAULTS: dict[str, str] = {
 }
 
 
+def strip_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", "", text)
+    return text
+
+
 def default_return_body(ret_type: str, func_name: str) -> str:
     if func_name in CALLBACK_DEFAULTS:
         body = CALLBACK_DEFAULTS[func_name]
@@ -64,6 +72,7 @@ def default_return_body(ret_type: str, func_name: str) -> str:
         return body
 
     rt = re.sub(r"\s+", " ", ret_type).strip()
+    rt = re.sub(r"^(?:inline|extern|static|constexpr|const)\s+", "", rt).strip()
     if rt == "void":
         return ""
     if rt == "bool":
@@ -72,13 +81,19 @@ def default_return_body(ret_type: str, func_name: str) -> str:
         return "return nullptr;"
     if rt in ("float", "double"):
         return "return 0.0f;" if rt == "float" else "return 0.0;"
-    return "return 0;"
+    if rt.endswith("&"):
+        return "static thread_local " + rt[:-1].strip() + " dummy{}; return dummy;"
+    if any(k in rt for k in ("std::", "vector", "string", "pair", "map", "optional", "span", "array", "FontImage")):
+        return "return {};"
+    if rt in ("int", "unsigned", "unsigned int", "long", "short", "char", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "int8_t", "int16_t", "int32_t", "int64_t", "size_t", "uintptr_t", "intptr_t"):
+        return "return 0;"
+    return "return {};"
 
 
 def collect_engine_defined_macros(engine_dir: Path) -> set[str]:
     defined: set[str] = set(ENGINE_OWNED_MACROS)
     for f in engine_dir.rglob("*"):
-        if not f.is_file() or f.suffix.lower() not in (HEADER_EXTS | {".c", ".cpp"}):
+        if not f.is_file() or f.suffix.lower() not in (HEADER_EXTS | SOURCE_EXTS):
             continue
         try:
             text = f.read_text(encoding="utf-8", errors="ignore")
@@ -98,7 +113,7 @@ def collect_prdn_macros(engine_dir: Path, old_patch_dir: Path | None) -> list[st
 
     for root in scan_roots:
         files = [root] if root.is_file() else [
-            p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in (HEADER_EXTS | {".c", ".cpp"})
+            p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in (HEADER_EXTS | SOURCE_EXTS)
         ]
         for f in files:
             try:
@@ -143,49 +158,110 @@ def write_patch_identity_h(out_dir: Path, engine_dir: Path, old_patch_dir: Path 
     print(f"[fci-patch] wrote {out_dir / 'patch_identity.h'}")
 
 
-def find_game_declarations(engine_dir: Path) -> list[tuple[str, str, str]]:
-    """Find function declarations inside `namespace game` across prdnxbe/ headers."""
+def extract_namespace_game_blocks(text: str) -> list[str]:
+    blocks: list[str] = []
+    for ns in re.finditer(r"namespace\s+game\s*\{", text):
+        depth = 1
+        i = ns.end()
+        while i < len(text) and depth > 0:
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+            i += 1
+        if depth == 0:
+            blocks.append(text[ns.end() : i - 1])
+    return blocks
+
+
+def collect_defined_game_funcs(engine_dir: Path) -> set[str]:
+    """Find `game::Func(...) { ... }` definitions already implemented inside prdnxbe/."""
+    defined: set[str] = set()
+    def_in_ns_re = re.compile(
+        r"([A-Za-z_][A-Za-z0-9_:*&\s<>]*?)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?\{"
+    )
+    def_qual_re = re.compile(
+        r"\bgame::([A-Za-z_][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?\{"
+    )
+    skip_words = {"if", "for", "while", "switch", "catch", "namespace", "struct", "class", "enum"}
+
+    for p in sorted(engine_dir.rglob("*")):
+        if not p.is_file() or p.suffix.lower() not in (HEADER_EXTS | SOURCE_EXTS):
+            continue
+        try:
+            raw = p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if "game" not in raw:
+            continue
+        text = strip_comments(raw)
+        for m in def_qual_re.finditer(text):
+            defined.add(m.group(1))
+        for body in extract_namespace_game_blocks(text):
+            for m in def_in_ns_re.finditer(body):
+                name = m.group(2)
+                if name not in skip_words:
+                    defined.add(name)
+    return defined
+
+
+def find_all_game_declarations(root: Path, engine_dir: Path) -> tuple[list[str], dict[str, tuple[str, str, str]]]:
+    """Return (relative_header_includes, {func_name: (ret, name, params)}) for all undefined game:: funcs."""
+    already_defined = collect_defined_game_funcs(engine_dir)
     found: dict[str, tuple[str, str, str]] = {}
+    includes: list[str] = []
+    seen_inc: set[str] = set()
+
     decl_re = re.compile(
-        r"^\s*(?:extern\s+)?([A-Za-z_][A-Za-z0-9_:*&\s<>]*?)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^;{}]*)\)\s*;",
+        r"^\s*(?:extern\s+)?([A-Za-z_][A-Za-z0-9_:*&\s<>]*?)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^;{}]*)\)\s*(?:noexcept\s*)?;",
         re.MULTILINE,
     )
+    skip_ret_prefix = ("typedef", "using", "return", "struct", "class", "enum", "friend", "static_assert")
+    skip_names = {"if", "for", "while", "switch", "return", "sizeof", "alignof"}
 
     for p in sorted(engine_dir.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in HEADER_EXTS:
             continue
         try:
-            text = p.read_text(encoding="utf-8", errors="ignore")
+            raw = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if "namespace game" not in text:
+        if "namespace game" not in raw:
             continue
-
-        # Extract rough body of `namespace game { ... }` blocks
-        for ns in re.finditer(r"namespace\s+game\s*\{", text):
-            depth = 1
-            i = ns.end()
-            while i < len(text) and depth > 0:
-                if text[i] == "{":
-                    depth += 1
-                elif text[i] == "}":
-                    depth -= 1
-                i += 1
-            body = text[ns.end() : i - 1]
+        text = strip_comments(raw)
+        matched_this_header = False
+        for body in extract_namespace_game_blocks(text):
             for m in decl_re.finditer(body):
-                ret, name, params = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
-                # Skip typedefs, returns, comments, or inline macros
-                if ret.startswith(("typedef", "using", "return", "struct", "class")):
+                ret = re.sub(r"\s+", " ", m.group(1)).strip()
+                name = m.group(2).strip()
+                params = re.sub(r"\s+", " ", m.group(3)).strip()
+                if ret.startswith(skip_ret_prefix) or name in skip_names:
                     continue
-                if name in CALLBACK_DEFAULTS or name.startswith("Movie"):
+                if "inline " in f"{ret} ":
+                    continue
+                if name in already_defined:
+                    continue
+                if name not in found:
                     found[name] = (ret, name, params)
+                    matched_this_header = True
+        if matched_this_header:
+            rel = f"../{p.relative_to(root).as_posix()}"
+            if rel not in seen_inc:
+                seen_inc.add(rel)
+                includes.append(rel)
 
-    return list(found.values())
+    return includes, found
 
 
-def write_callbacks_cpp(out_dir: Path, engine_dir: Path) -> None:
-    decls = find_game_declarations(engine_dir)
-    by_name = {name: (ret, name, params) for ret, name, params in decls}
+def sanitize_params(params: str) -> str:
+    """Strip default arguments from parameter list."""
+    if not params or params == "void":
+        return ""
+    return re.sub(r"\s*=\s*[^,]+", "", params).strip()
+
+
+def write_callbacks_cpp(root: Path, out_dir: Path, engine_dir: Path) -> None:
+    includes, by_name = find_all_game_declarations(root, engine_dir)
 
     # Guarantee required core callbacks exist even if header parsing misses one
     fallback_sigs = {
@@ -197,31 +273,35 @@ def write_callbacks_cpp(out_dir: Path, engine_dir: Path) -> None:
         "MovieFlag": ("bool", ""),
         "MoviePlaying": ("bool", ""),
     }
+    already_defined = collect_defined_game_funcs(engine_dir)
     for name, (ret, params) in fallback_sigs.items():
-        if name not in by_name:
+        if name not in by_name and name not in already_defined:
             by_name[name] = (ret, name, params)
 
-    core_lines = [
+    header_lines = [
         "#include <cstdint>",
+        "#include <string>",
+        "#include <vector>",
+    ]
+    for inc in includes:
+        header_lines.append(f'#include "{inc}"')
+
+    core_lines = list(header_lines) + [
         "",
-        "// Neutral PrdnXBE callbacks for FarCry Instincts.",
-        "// Signatures are matched from decrypted prdnxbe/ headers when present.",
+        "// Auto-generated neutral PrdnXBE callbacks for FarCry Instincts.",
         "namespace game {",
         "",
     ]
-    movie_lines = [
-        "#include <cstdint>",
+    movie_lines = list(header_lines) + [
         "",
-        "// Neutral movie stubs for FarCry Instincts (Bink .bik detection TODO in Fase 5).",
+        "// Auto-generated neutral movie stubs for FarCry Instincts (Bink .bik TODO in Fase 5).",
         "namespace game {",
         "",
     ]
 
     for name in sorted(by_name.keys()):
         ret, _, params = by_name[name]
-        # Strip default arguments in definitions
-        clean_params = re.sub(r"\s*=\s*[^,]+", "", params).strip()
-        # Ensure unnamed params don't break anything; unused named params are fine
+        clean_params = sanitize_params(params)
         body = default_return_body(ret, name)
         fn_def = f"{ret} {name}({clean_params}) {{ {body} }}" if body else f"{ret} {name}({clean_params}) {{ }}"
         if name.startswith("Movie") or name == "NoteMovieRead":
@@ -234,7 +314,7 @@ def write_callbacks_cpp(out_dir: Path, engine_dir: Path) -> None:
 
     (out_dir / "game_callbacks.cpp").write_text("\n".join(core_lines), encoding="utf-8")
     (out_dir / "movie_stub.cpp").write_text("\n".join(movie_lines), encoding="utf-8")
-    print(f"[fci-patch] wrote {out_dir / 'game_callbacks.cpp'} and {out_dir / 'movie_stub.cpp'} ({len(by_name)} callbacks)")
+    print(f"[fci-patch] wrote {out_dir / 'game_callbacks.cpp'} and {out_dir / 'movie_stub.cpp'} ({len(by_name)} callbacks from {len(includes)} headers)")
 
 
 def update_cmake_patch_dir(root: Path, patch_name: str) -> None:
@@ -269,7 +349,7 @@ def main() -> int:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     write_patch_identity_h(out_dir, engine_dir, old_patch_dir if old_patch_dir.is_dir() else None)
-    write_callbacks_cpp(out_dir, engine_dir)
+    write_callbacks_cpp(root, out_dir, engine_dir)
     update_cmake_patch_dir(root, args.patch_name)
     return 0
 
