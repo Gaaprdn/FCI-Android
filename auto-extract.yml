@@ -1,0 +1,86 @@
+name: Auto Extract ZIP
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**.zip"
+  workflow_dispatch:
+    inputs:
+      delete_zip_after:
+        description: "Hapus file .zip setelah diekstrak (kecuali zip berisi default.xbe)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-extract-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    name: Ekstrak ZIP & Commit ke Repo
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Pastikan unzip & python3 tersedia
+        run: |
+          if ! command -v unzip >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends unzip python3
+          fi
+
+      - name: Ekstrak semua file .zip
+        env:
+          PRDNXBE_PASSWORD: ${{ secrets.PRDNXBE_PASSWORD }}
+        run: |
+          chmod +x .github/scripts/extract_all_zips.sh
+          bash .github/scripts/extract_all_zips.sh _work/extracted
+
+      - name: Bersihkan file sementara & hapus .zip yang sudah diekstrak
+        env:
+          DELETE_ZIP: ${{ inputs.delete_zip_after }}
+        run: |
+          set -euo pipefail
+          rm -rf _work
+
+          # Pada trigger push, default hapus zip non-game setelah diekstrak.
+          if [ "${{ github.event_name }}" = "push" ] || [ "${DELETE_ZIP:-true}" = "true" ]; then
+            mapfile -d '' ZIPS < <(
+              find . -maxdepth 4 -type f -iname "*.zip" \
+                -not -path "./.git/*" \
+                -print0 2>/dev/null || true
+            )
+            for z in "${ZIPS[@]}"; do
+              # Jangan hapus zip yang berisi default.xbe karena assets/ di-ignore oleh .gitignore
+              if unzip -Z1 "$z" 2>/dev/null | grep -iqE '(^|/)default\.xbe$'; then
+                echo "-> Menjaga zip game (berisi default.xbe): $z"
+              else
+                echo "-> Menghapus zip yang sudah diekstrak: $z"
+                rm -f "$z"
+              fi
+            done
+          fi
+
+      - name: Commit & push hasil ekstrak
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk di-commit."
+            exit 0
+          fi
+
+          git commit -m "chore: auto-extract uploaded zip [skip ci]"
+          git push
