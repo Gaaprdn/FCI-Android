@@ -241,8 +241,11 @@ def strip_nested_braces(text: str) -> str:
 
 
 def find_all_game_declarations(root: Path, engine_dir: Path) -> tuple[list[str], dict[str, tuple[str, str, str]]]:
-    """Return (relative_header_includes, {func_name: (ret, name, params)}) for all undefined game:: funcs."""
-    already_defined = collect_defined_game_funcs(engine_dir)
+    """Return (relative_header_includes, {func_name: (ret, name, params)}) for all declared game:: funcs.
+
+    Generated stubs are marked weak (`PRDN_WEAK`) so any real strong definition in `prdnxbe/`
+    overrides them cleanly at link time, avoiding false-positive skips from regex matching.
+    """
     found: dict[str, tuple[str, str, str]] = {}
     includes: list[str] = []
     seen_inc: set[str] = set()
@@ -274,8 +277,6 @@ def find_all_game_declarations(root: Path, engine_dir: Path) -> tuple[list[str],
                 if ret.startswith(skip_ret_prefix) or name in skip_names:
                     continue
                 if "inline " in f"{ret} ":
-                    continue
-                if name in already_defined:
                     continue
                 if name not in found:
                     found[name] = (ret, name, params)
@@ -309,9 +310,8 @@ def write_callbacks_cpp(root: Path, out_dir: Path, engine_dir: Path) -> None:
         "MovieFlag": ("bool", ""),
         "MoviePlaying": ("bool", ""),
     }
-    already_defined = collect_defined_game_funcs(engine_dir)
     for name, (ret, params) in fallback_sigs.items():
-        if name not in by_name and name not in already_defined:
+        if name not in by_name:
             by_name[name] = (ret, name, params)
 
     header_lines = [
@@ -322,13 +322,22 @@ def write_callbacks_cpp(root: Path, out_dir: Path, engine_dir: Path) -> None:
     for inc in includes:
         header_lines.append(f'#include "{inc}"')
 
-    core_lines = list(header_lines) + [
+    weak_lines = [
+        "",
+        "#if defined(__GNUC__) || defined(__clang__)",
+        "#define PRDN_WEAK __attribute__((weak))",
+        "#else",
+        "#define PRDN_WEAK",
+        "#endif",
+    ]
+
+    core_lines = list(header_lines) + weak_lines + [
         "",
         "// Auto-generated neutral PrdnXBE callbacks for FarCry Instincts.",
         "namespace game {",
         "",
     ]
-    movie_lines = list(header_lines) + [
+    movie_lines = list(header_lines) + weak_lines + [
         "",
         "// Auto-generated neutral movie stubs for FarCry Instincts (Bink .bik TODO in Fase 5).",
         "namespace game {",
@@ -339,7 +348,11 @@ def write_callbacks_cpp(root: Path, out_dir: Path, engine_dir: Path) -> None:
         ret, _, params = by_name[name]
         clean_params = sanitize_params(params)
         body = default_return_body(ret, name)
-        fn_def = f"{ret} {name}({clean_params}) {{ {body} }}" if body else f"{ret} {name}({clean_params}) {{ }}"
+        fn_def = (
+            f"PRDN_WEAK {ret} {name}({clean_params}) {{ {body} }}"
+            if body
+            else f"PRDN_WEAK {ret} {name}({clean_params}) {{ }}"
+        )
         if name.startswith("Movie") or name == "NoteMovieRead":
             movie_lines.append(fn_def)
         else:
@@ -350,7 +363,7 @@ def write_callbacks_cpp(root: Path, out_dir: Path, engine_dir: Path) -> None:
 
     (out_dir / "game_callbacks.cpp").write_text("\n".join(core_lines), encoding="utf-8")
     (out_dir / "movie_stub.cpp").write_text("\n".join(movie_lines), encoding="utf-8")
-    print(f"[fci-patch] wrote {out_dir / 'game_callbacks.cpp'} and {out_dir / 'movie_stub.cpp'} ({len(by_name)} callbacks from {len(includes)} headers)")
+    print(f"[fci-patch] wrote {out_dir / 'game_callbacks.cpp'} and {out_dir / 'movie_stub.cpp'} ({len(by_name)} weak callbacks from {len(includes)} headers)")
 
 
 def update_cmake_patch_dir(root: Path, patch_name: str) -> None:
