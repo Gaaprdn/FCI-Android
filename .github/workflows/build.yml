@@ -78,6 +78,13 @@ jobs:
             "$RUNNER_TEMP/tools/xbe_recomp" config/game.toml --xdk sdk/xdk
           } > "$RUNNER_TEMP/logs/recomp.log" 2>&1 || { echo "::error::rekompilasi gagal, lihat recomp.log di Releases repo private"; exit 1; }
 
+      - name: Ambil fungsi penyebab crash
+        continue-on-error: true
+        run: |
+          cd "$W"
+          python3 tools/fungsi_crash.py generated/game "$RUNNER_TEMP/logs/crash_funcs.log" \
+            004ADF41 004AF8A6 004AF932 004AC2D2 004EC3FB 004EC5E8 0029C7A6
+
       - name: Build APK
         env:
           KEYSTORE64: ${{ secrets.KEYSTORE64 }}
