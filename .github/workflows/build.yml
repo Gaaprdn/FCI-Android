@@ -78,18 +78,15 @@ jobs:
           else
             echo "INFO: prdnxbe.enc atau buka.sh tidak ditemukan, melewati dekripsi."
           fi
-          rm -f patchprdn_spiderman2/save_log.cpp patchprdn_spiderman2/movie_pace.cpp
-          if [ -d patchprdn_spiderman2 ]; then
-            WRET="$(grep -rhoE '(void|bool|float|double|int)[[:space:]]+WidenAspect[[:space:]]*\(' prdnxbe/ patchprdn_spiderman2/ | head -n 1 | awk '{print $1}' || true)"
-            WRET="${WRET:-float}"
-            if [ "$WRET" = "void" ]; then
-              WBODY=""
-            elif [ "$WRET" = "bool" ]; then
-              WBODY="return false;"
-            else
-              WBODY="return 0;"
+          if [ -d "${PATCH_NAME}" ]; then
+            echo "-> Menggunakan ${PATCH_NAME}/ hasil dekripsi."
+            if [ -f "CMakeLists.txt" ]; then
+              sed -i "s|patchprdn_spiderman2|${PATCH_NAME}|g" CMakeLists.txt
             fi
-            printf 'namespace game {\n%s WidenAspect() { %s }\n}\n' "$WRET" "$WBODY" > patchprdn_spiderman2/camera_widen.cpp
+          elif [ -f ".github/scripts/generate_fci_patch.py" ]; then
+            echo "-> ${PATCH_NAME}.enc belum tersedia, membuat ${PATCH_NAME}/ netral dari header prdnxbe/..."
+            python3 .github/scripts/generate_fci_patch.py --patch-name "${PATCH_NAME}"
+            rm -rf patchprdn_spiderman2
           fi
           if [ -f ".github/scripts/rebrand_fci.py" ]; then
             python3 .github/scripts/rebrand_fci.py --stage patch
@@ -238,18 +235,15 @@ jobs:
           else
             echo "INFO: prdnxbe.enc atau buka.sh tidak ditemukan, melewati dekripsi."
           fi
-          rm -f patchprdn_spiderman2/save_log.cpp patchprdn_spiderman2/movie_pace.cpp
-          if [ -d patchprdn_spiderman2 ]; then
-            WRET="$(grep -rhoE '(void|bool|float|double|int)[[:space:]]+WidenAspect[[:space:]]*\(' prdnxbe/ patchprdn_spiderman2/ | head -n 1 | awk '{print $1}' || true)"
-            WRET="${WRET:-float}"
-            if [ "$WRET" = "void" ]; then
-              WBODY=""
-            elif [ "$WRET" = "bool" ]; then
-              WBODY="return false;"
-            else
-              WBODY="return 0;"
+          if [ -d "${PATCH_NAME}" ]; then
+            echo "-> Menggunakan ${PATCH_NAME}/ hasil dekripsi."
+            if [ -f "CMakeLists.txt" ]; then
+              sed -i "s|patchprdn_spiderman2|${PATCH_NAME}|g" CMakeLists.txt
             fi
-            printf 'namespace game {\n%s WidenAspect() { %s }\n}\n' "$WRET" "$WBODY" > patchprdn_spiderman2/camera_widen.cpp
+          elif [ -f ".github/scripts/generate_fci_patch.py" ]; then
+            echo "-> ${PATCH_NAME}.enc belum tersedia, membuat ${PATCH_NAME}/ netral dari header prdnxbe/..."
+            python3 .github/scripts/generate_fci_patch.py --patch-name "${PATCH_NAME}"
+            rm -rf patchprdn_spiderman2
           fi
           if [ -f ".github/scripts/rebrand_fci.py" ]; then
             python3 .github/scripts/rebrand_fci.py --stage patch
