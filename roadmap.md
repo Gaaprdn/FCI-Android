@@ -23,6 +23,11 @@
 - Crash baru: `sub_00513060` (dipanggil `sub_00220200`), mengakses alamat guest `0x8704`.
 - Dugaan: pointer NULL + offset. Belum dibuktikan.
 
+## Crash video pembuka (sub_00513060 = D3DDevice_UpdateOverlay)
+- Penyebab: menulis register overlay GPU lewat pointer NULL (device+0x934).
+- [x] Patch `overlay_video.cpp`: fungsi dilewati. Belum dibuild dan diuji di HP.
+- [ ] Tampilkan gambar video (saat ini hanya suara).
+
 ## Langkah berikutnya
-- [ ] Ambil fungsi tahap 3 dan `recomp.log`.
-- [ ] Cari kenapa pointernya kosong, perbaiki, uji.
+- [ ] Build, uji di HP, kirim log kalau masih FC.
+- [ ] Cari alamat fungsi D3D yang belum dikenali (lihat `recomp.log`), mis. Reset, BeginPush, SetPalette.
