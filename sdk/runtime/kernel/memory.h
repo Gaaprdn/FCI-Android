@@ -35,6 +35,10 @@ struct RegionInfo {
 bool QueryVirtual(uint32_t addr, RegionInfo& out);
 void ReserveImage(uint32_t base, uint32_t size);
 
+// diagnosa: dipanggil untuk alokasi/lepas contiguous ('A'/'F') dan commit/decommit ('C'/'D'). nullptr = mati.
+using WatchFn = void (*)(char kind, uint32_t va, uint32_t size);
+extern WatchFn g_watch;
+
 uint32_t AllocContiguous(uint32_t size, uint32_t lowest, uint32_t highest, uint32_t align);
 void FreeContiguous(uint32_t va);
 uint32_t AllocationSize(uint32_t va);  // any allocator, 0 if unknown

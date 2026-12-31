@@ -18,6 +18,7 @@
 namespace mem {
 
 static uint8_t* g_base = nullptr;
+WatchFn g_watch = nullptr;
 static std::recursive_mutex g_lock;
 
 uint8_t* Base() { return g_base; }
@@ -89,6 +90,7 @@ bool Commit(uint32_t va, uint32_t size) {
     uint32_t first = va & ~(kPage - 1);
     uint64_t end = (uint64_t(va) + size + kPage - 1) & ~uint64_t(kPage - 1);
     std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (g_watch) g_watch('C', first, uint32_t(end - first));
 #ifdef _WIN32
     if (!VirtualAlloc(g_base + first, size_t(end - first), MEM_COMMIT, PAGE_READWRITE)) {
         LOGE("memory: commit %08X+%X failed", first, uint32_t(end - first));
@@ -109,6 +111,7 @@ void Decommit(uint32_t va, uint32_t size) {
     uint32_t first = va & ~(kPage - 1);
     uint64_t end = (uint64_t(va) + size + kPage - 1) & ~uint64_t(kPage - 1);
     std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (g_watch) g_watch('D', first, uint32_t(end - first));
 #ifdef _WIN32
     VirtualFree(g_base + first, size_t(end - first), MEM_DECOMMIT);
 #else
@@ -367,13 +370,17 @@ uint32_t AllocContiguous(uint32_t size, uint32_t lowest, uint32_t highest, uint3
     }
     Commit(a, size);
     std::memset(g_base + a, 0, size);
+    if (g_watch) g_watch('A', a, size);
     return a;
 }
 
 void FreeContiguous(uint32_t va) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t size;
-    if (g_contig.Free(va, &size)) Decommit(va, size);
+    if (g_contig.Free(va, &size)) {
+        if (g_watch) g_watch('F', va, size);
+        Decommit(va, size);
+    }
 }
 
 uint32_t AllocSystem(uint32_t size, uint32_t align) {
