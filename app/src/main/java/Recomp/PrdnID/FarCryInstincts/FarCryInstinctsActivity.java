@@ -593,7 +593,7 @@ public class FarCryInstinctsActivity extends SDLActivity {
         }
         // game sudah ada: tidak perlu menyalin apa pun
         if (gameInPlace()) {
-            if (dialog != null) dialog.dismiss();
+            if (dialog instanceof FarCryScreen) ((FarCryScreen) dialog).dismiss();
             dialog = null;
             showStart();
             return;
