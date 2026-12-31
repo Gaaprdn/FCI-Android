@@ -150,9 +150,14 @@ jobs:
       - name: Configure & Build Linux Vulkan
         run: |
           set -euo pipefail
-          CMAKE_DIR="$(find . -maxdepth 4 -name "CMakeLists.txt" \
-            -not -path "./_work/*" -not -path "./sdk/*" -not -path "./.git/*" \
-            | head -n 1 | xargs -r dirname || true)"
+          if [ -f "./CMakeLists.txt" ]; then
+            CMAKE_DIR="."
+          else
+            CMAKE_DIR="$(find . -maxdepth 4 -name "CMakeLists.txt" \
+              -not -path "./_work/*" -not -path "./sdk/*" -not -path "./.git/*" \
+              -not -path "./build-linux/*" -not -path "./build/*" \
+              | head -n 1 | xargs -r dirname || true)"
+          fi
           if [ -z "${CMAKE_DIR}" ]; then
             echo "ERROR: CMakeLists.txt tidak ditemukan di repo maupun prdnxbe/." >&2
             exit 1
