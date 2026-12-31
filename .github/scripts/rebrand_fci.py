@@ -276,19 +276,28 @@ def apply_branding_assets(root: Path, changed: list[str]) -> None:
     res_dir = root / "app" / "src" / "main" / "res"
     assets_dir = root / "app" / "src" / "main" / "assets"
 
-    # Mipmap launcher icons
+    # Mipmap launcher icons (skip mipmap-anydpi* which contain adaptive XML icons)
     launcher_src = branding_dir / "ic_launcher.png"
     if launcher_src.is_file() and res_dir.is_dir():
         for mipmap in sorted(res_dir.glob("mipmap-*")):
-            if mipmap.is_dir():
-                dst = mipmap / "ic_launcher.png"
-                shutil.copy2(launcher_src, dst)
-                changed.append(f"COPY {launcher_src} -> {dst}")
+            if not mipmap.is_dir():
+                continue
+            if mipmap.name.startswith("mipmap-anydpi"):
+                stray_png = mipmap / "ic_launcher.png"
+                if stray_png.is_file() and (mipmap / "ic_launcher.xml").is_file():
+                    stray_png.unlink()
+                    changed.append(f"DELETE {stray_png}")
+                continue
+            dst = mipmap / "ic_launcher.png"
+            shutil.copy2(launcher_src, dst)
+            changed.append(f"COPY {launcher_src} -> {dst}")
 
     launcher_round_src = branding_dir / "ic_launcher_round.png"
     if launcher_round_src.is_file() and res_dir.is_dir():
         for mipmap in sorted(res_dir.glob("mipmap-*")):
-            if mipmap.is_dir() and (mipmap / "ic_launcher_round.png").is_file():
+            if not mipmap.is_dir() or mipmap.name.startswith("mipmap-anydpi"):
+                continue
+            if (mipmap / "ic_launcher_round.png").is_file():
                 dst = mipmap / "ic_launcher_round.png"
                 shutil.copy2(launcher_round_src, dst)
                 changed.append(f"COPY {launcher_round_src} -> {dst}")
