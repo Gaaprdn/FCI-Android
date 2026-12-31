@@ -33,6 +33,10 @@
 - Lalu macet (tidak ada frame 10 detik setelah 1320 frame). Thread utama berputar terus.
 - [ ] Video masih dilewati (layar hitam).
 
+## Macet saat START
+- Penyebab loop: `sub_00274310` menerima pengelola NULL (`[obj+0x3A0]`), pencarian std::map berputar di alamat 0.
+- [x] Pengaman `start_game.cpp`: kembalikan gagal kalau NULL. Belum dibuild dan diuji di HP.
+- [ ] Cari kenapa pengelola itu tidak dibuat.
+
 ## Langkah berikutnya
-- [ ] Ambil fungsi tahap 4, cari apa yang ditunggu loop itu.
-- [ ] Cari alamat fungsi D3D yang belum dikenali (lihat `recomp.log`).
+- [ ] Build, uji START, ambil `crash_funcs.log`.

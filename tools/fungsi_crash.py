@@ -4,10 +4,10 @@
 import bisect, glob, re, sys
 
 src, out, wanted = sys.argv[1], sys.argv[2], sys.argv[3:]
-# tahap 4: game macet di menu (crash_7e6629.log), tumpukan thread utama
-wanted = ['00274395', '000D6BB2', '00049EFA', '0004D19D', '0004CFFC', '0004C973']
-loop = '00274395'  # alamat balik teratas: ikutkan fungsi yang dipanggilnya (yang diduga berputar)
-refs = []
+# tahap 5: siapa yang mengisi pengelola di [obj+0x3A0] (kosong saat START)
+wanted = []
+loop = '00000000'
+refs = ['+0x3A0], e']
 head = re.compile(r'^X86_FUNC\(__imp__sub_([0-9A-Fa-f]{8})\)')
 funcs = {}
 for path in glob.glob(src + '/x86_recomp.*.cpp'):
@@ -39,7 +39,7 @@ with open(out, 'w', encoding='utf8') as o:
     for s in starts:
         if s not in done and any(r in line for line in funcs[s] for r in refs):
             done.add(s)
-            o.write('// memakai batas pool: sub_%08X\n' % s)
+            o.write('// menulis +0x3A0: sub_%08X\n' % s)
             o.writelines(funcs[s])
             o.write('\n')
     # fungsi yang dipanggil tepat sebelum alamat balik teratas, beserta anak-anaknya (dua tingkat)
