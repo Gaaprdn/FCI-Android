@@ -3,12 +3,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "core/log.h"
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
+#include "kernel/memory.h"
 
 #ifdef _WIN32
 #include <intrin.h>
@@ -228,14 +230,35 @@ void x86_trap(X86Context& ctx, uint32_t va, const char* what) {
     std::abort();
 }
 
+// [xbe] trace: ditulis ke crash.log (LOGI sudah dimatikan). Tiap fungsi dibatasi supaya log tidak banjir.
 uint32_t x86_trace(X86Context& ctx, uint32_t va, uint32_t ret) {
-    using kernel::R32;
-    if (!ret) {
-        ret = R32(ctx.esp);
-        LOGI("trace %08X from %08X (%08X, %08X, %08X, %08X) ecx %08X", va, ret, R32(ctx.esp + 4), R32(ctx.esp + 8),
-             R32(ctx.esp + 12), R32(ctx.esp + 16), ctx.ecx);
+    auto rd = [](uint32_t a) -> uint32_t {
+        return a >= 0x10000 && mem::IsCommitted(a) && mem::IsCommitted(a + 3) ? kernel::R32(a) : 0xDEADDEADu;
+    };
+    const bool entry = !ret;
+    if (entry) ret = kernel::R32(ctx.esp);
+    static std::mutex m;
+    static std::unordered_map<uint32_t, int> count;
+    static uint32_t last_net = 0;
+    const uint32_t net = rd(0x006B38F0u);  // Network System
+    bool print, changed;
+    {
+        std::lock_guard<std::mutex> lock(m);
+        print = count[va * 2 + (entry ? 0 : 1)]++ < 30;
+        changed = net != last_net;
+        last_net = net;
+    }
+    if (changed) crashlog::Line("trace: global NetworkSystem [6B38F0] -> %08X (terlihat di %08X)", net, va);
+    if (!print) return ret;
+    if (entry) {
+        crashlog::Line("trace > %08X dari %08X arg=%08X,%08X,%08X,%08X eax=%08X ecx=%08X edx=%08X esi=%08X edi=%08X ebp=%08X",
+                       va, ret, rd(ctx.esp + 4), rd(ctx.esp + 8), rd(ctx.esp + 12), rd(ctx.esp + 16), ctx.eax, ctx.ecx,
+                       ctx.edx, ctx.esi, ctx.edi, ctx.ebp);
+        crashlog::Line("trace   net=%08X ref=%08X [ecx+3A0]=%08X [esi+3A0]=%08X [[edi+7C]+3A0]=%08X [ebp+1C]=%08X", net,
+                       rd(0x006B3E78u), rd(ctx.ecx + 0x3A0), rd(ctx.esi + 0x3A0), rd(rd(ctx.edi + 0x7C) + 0x3A0),
+                       rd(ctx.ebp + 0x1C));
     } else {
-        LOGI("trace %08X returned %08X to %08X", va, ctx.eax, ret);
+        crashlog::Line("trace < %08X eax=%08X ke %08X net=%08X ref=%08X", va, ctx.eax, ret, net, rd(0x006B3E78u));
     }
     return ret;
 }

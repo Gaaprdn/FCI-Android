@@ -362,16 +362,23 @@ void CloseSockets() {
 
 }  // namespace xnet
 
+namespace crashlog { void Line(const char* fmt, ...); }  // native/crashlog.cpp
+
 HLE_STDCALL(XNetStartup, 1) {
     Init();
+    crashlog::Line("net: XNetStartup -> 0");
     return 0;
 }
 HLE_STDCALL(WSAStartup, 2) {
     Init();
     if (a[1]) {
         std::memset(HostPtr(a[1]), 0, 400);
-        W32(a[1], 0x02020202);  // wVersion, wHighVersion
+        // wVersion = versi yang diminta, wHighVersion = 2.2. FarCry meminta 1.1 lalu memeriksanya;
+        // kalau dijawab 2.2, "Network System" dibuang dan START macet (pengelola NULL).
+        W32(a[1], (uint32_t(a[0]) & 0xFFFF) | 0x02020000);
     }
+    crashlog::Line("net: WSAStartup diminta=%04X dijawab=%04X data=%08X", uint32_t(a[0]) & 0xFFFF,
+                   a[1] ? uint32_t(a[0]) & 0xFFFF : 0u, uint32_t(a[1]));
     return 0;
 }
 HLE_STDCALL(XNetGetEthernetLinkStatus, 0) { return kLinkUp; }

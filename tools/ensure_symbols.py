@@ -63,3 +63,16 @@ if os.path.exists(hp):
 print('ensure_symbols: %d nama ditambahkan, %d nilai 0 diganti override' % (len(added), len(fixed)))
 for n in fixed: print('   (ganti 0)', n)
 for s, n in added: print('  ', s, n)
+
+# jejak untuk crash.log ([xbe] trace): inisialisasi jaringan, pengelola di [obj+0x3A0], dan jalur START
+TRACE = [0x1FC810, 0x1FC070, 0x1FC460, 0x1FBCC0, 0x1FBDE0, 0x1FBBA0, 0x2740D0, 0x1FC740, 0x202D00,
+         0x2BA7C0, 0x2BA3C0, 0x1FCCB0, 0x48370, 0xD69B0, 0x274310, 0x2757A0, 0x276ED0, 0x276FB0,
+         0x274630, 0x2741F0, 0x264CD0]
+cur = open(toml, encoding='utf8').read()
+if re.search(r'(?m)^\s*trace\s*=', cur):
+    sys.exit('ensure_symbols: config sudah punya trace, gabungkan manual')
+cur, n = re.subn(r'(?m)^\[xbe\][ \t]*$', lambda m: m.group(0) + '\ntrace = [%s]' % ', '.join('0x%X' % a for a in TRACE), cur, count=1)
+if n != 1:
+    sys.exit('ensure_symbols: tabel [xbe] tidak ditemukan, trace tidak terpasang')
+open(toml, 'w', encoding='utf8').write(cur)
+print('ensure_symbols: %d fungsi dijejak' % len(TRACE))
