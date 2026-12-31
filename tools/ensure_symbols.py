@@ -95,6 +95,9 @@ for name in ('.rdata', '.data'):
         p = u32(o)
         if tva < p < tva + trs and p % 16 == 0 and xbe[tra + p - tva - 1] == 0xCC:
             found.add(p)
+# Fungsi yang alamatnya hanya muncul sebagai konstanta di dalam kode (callback yang dipasang saat runtime) tidak
+# tersapu di atas. 0xB4420 sudah terbukti membuat FC; empat lainnya berpola sama.
+found |= {0x4C210, 0xB4420, 0x1ECF20, 0x22BA50, 0x4640C0}
 cur = open(toml, encoding='utf8').read()
 table = re.search(r'(?ms)^\[functions\][ \t]*$(.*?)(?=^\[|\Z)', cur)
 old = {int(k, 0) for k in re.findall(r'(?m)^\s*"?(0x[0-9A-Fa-f]+|\d+)"?\s*=', table.group(1))} if table else set()
