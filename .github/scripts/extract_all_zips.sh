@@ -88,6 +88,27 @@ if [ ! -f "CMakeLists.txt" ]; then
   fi
 fi
 
+# Deteksi otomatis rebrand_fci.py & folder branding/ dari .zip yang diunggah
+FOUND_REBRAND="$(find "$DEST" -maxdepth 6 -type f -name "rebrand_fci.py" | head -n 1 || true)"
+if [ -n "$FOUND_REBRAND" ]; then
+  mkdir -p .github/scripts
+  cp "$FOUND_REBRAND" .github/scripts/rebrand_fci.py
+  chmod +x .github/scripts/rebrand_fci.py
+  echo "-> Terdeteksi rebrand_fci.py -> .github/scripts/rebrand_fci.py"
+fi
+
+FOUND_BRANDING="$(find "$DEST" -maxdepth 6 -type d -name "branding" | head -n 1 || true)"
+if [ -n "$FOUND_BRANDING" ]; then
+  mkdir -p branding
+  cp -a "$FOUND_BRANDING/." branding/
+  echo "-> Terdeteksi branding/ -> ./branding/"
+fi
+
+# Rebranding otomatis skeleton Spider-Man 2 -> FarCry Instincts (core)
+if [ -f ".github/scripts/rebrand_fci.py" ] && { [ -f "CMakeLists.txt" ] || [ -d "app" ]; }; then
+  python3 .github/scripts/rebrand_fci.py --stage core
+fi
+
 # Deteksi otomatis file terenkripsi PrdnXBE / patch & helper dekripsi
 for f in $(find "$DEST" -maxdepth 6 -type f \( \
     -name "prdnxbe.enc" -o \
